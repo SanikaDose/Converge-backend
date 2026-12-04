@@ -1,4 +1,8 @@
 node_modules/
 dist/
+migrations/
 .env
+.env.*
+!.env.example
+*.backup.*
 *.log

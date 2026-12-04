@@ -10,7 +10,10 @@ import { Ticket } from "./entities/ticket.entity";
 import { DashboardBaseline } from "./entities/dashboard-baseline.entity";
 import { PhaseTemplate } from "./entities/phase-template.entity";
 import { TaskTemplate } from "./entities/task-template.entity";
+import { ProjectTemplate } from "./entities/project-template.entity";
 import { MiscTask } from "./entities/misc-task.entity";
+import { Notification } from "./entities/notification.entity";
+import { ScrumEntry } from "./entities/scrum-entry.entity";
 import { AuthModule } from "./auth/auth.module";
 import { ProjectTemplatesModule } from "./project-templates/project-templates.module";
 import { EmployeesModule } from "./employees/employees.module";
@@ -20,7 +23,9 @@ import { TeamPerformanceModule } from "./team-performance/team-performance.modul
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { MiscTasksModule } from "./misc-tasks/misc-tasks.module";
 import { NotificationFeedModule } from "./notification-feed/notification-feed.module";
+import { ScrumModule } from "./scrum/scrum.module";
 import { SeedModule } from "./seed/seed.module";
+import { HealthController } from "./health/health.controller";
 
 @Module({
   imports: [
@@ -38,8 +43,19 @@ import { SeedModule } from "./seed/seed.module";
       // Hosted Postgres (Render, Railway, Neon, Supabase) requires TLS
 
       ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
-      entities: [Team, Employee, Project, Phase, Task, Ticket, DashboardBaseline, PhaseTemplate, TaskTemplate, MiscTask],
+      entities: [Team, Employee, Project, Phase, Task, Ticket, DashboardBaseline, ProjectTemplate, PhaseTemplate, TaskTemplate, MiscTask, Notification, ScrumEntry],
       synchronize: process.env.DB_SYNCHRONIZE === "true",
+      // node-postgres pool tuning. The DB is remote, so re-opening a connection
+      // costs a full TLS+auth round trip (~1.5–2.5s) — and pg's default closes
+      // idle connections after 10s, so a login/dashboard after any quiet spell
+      // paid that reconnect every time (the "login is slow" symptom). Keeping
+      // idle connections open (idleTimeoutMillis: 0) plus TCP keep-alive means
+      // the pool stays warm and requests after idle reuse a live connection.
+      extra: {
+        max: 10,
+        idleTimeoutMillis: 0,
+        keepAlive: true,
+      },
     }),
     AuthModule,
     ProjectTemplatesModule,
@@ -50,7 +66,9 @@ import { SeedModule } from "./seed/seed.module";
     DashboardModule,
     MiscTasksModule,
     NotificationFeedModule,
+    ScrumModule,
     SeedModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}
