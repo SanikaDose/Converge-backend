@@ -322,7 +322,7 @@ export class ProjectsService {
       const project = manager.create(Project, {
         id,
         name: dto.name,
-        code: dto.code,
+        code: dto.code ?? null,
         type: dto.type,
         customer: dto.customer,
         location: dto.location || null,

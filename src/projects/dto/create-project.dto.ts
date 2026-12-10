@@ -26,11 +26,13 @@ export class CreateProjectDto {
   name: string;
 
   /** Project code for repo naming (e.g. "VI53"). Letters, digits and hyphens
-   *  only, since it becomes part of a Gitea repository name. */
+   *  only, since it becomes part of a Gitea repository name. Optional at the API
+   *  level (the UI requires it) so an older frontend without the field can still
+   *  create projects — a missing code just means no repos are provisioned. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @Matches(/^[A-Za-z0-9-]+$/, { message: "code may contain only letters, digits and hyphens" })
-  code: string;
+  code?: string;
 
   @IsIn(PROJECT_TYPES)
   type: ProjectType;
