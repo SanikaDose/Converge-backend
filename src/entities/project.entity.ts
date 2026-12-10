@@ -18,6 +18,11 @@ export class Project {
   @Column("varchar")
   name: string;
 
+  /** Short project code used to name the Gitea repos, e.g. "VI53". Entered on
+   *  the New Project form. Nullable for rows created before this field existed. */
+  @Column("varchar", { nullable: true })
+  code: string | null;
+
   @Column("varchar")
   type: ProjectType;
 

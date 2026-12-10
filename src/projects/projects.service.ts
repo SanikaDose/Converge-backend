@@ -11,6 +11,7 @@ import {
 import { todayISO, DEFAULT_WEEK_OFF, nextWorkingDay } from "../utils/date-utils";
 import { newId } from "../utils/template";
 import { ProjectTemplatesService } from "../project-templates/project-templates.service";
+import { GiteaService } from "../gitea/gitea.service";
 import { projectMessages } from "../constants/messages";
 import type { ProjectType, ProjectCharter } from "../utils/types";
 import type { CreateProjectDto } from "./dto/create-project.dto";
@@ -92,7 +93,7 @@ function groupBy<T, K>(rows: T[], key: (row: T) => K): Map<K, T[]> {
 
 function toMeta(project: Project) {
   return {
-    name: project.name, type: project.type, customer: project.customer, location: project.location,
+    name: project.name, code: project.code ?? null, type: project.type, customer: project.customer, location: project.location,
     owner: project.ownerId, startDate: project.startDate, endDate: project.endDate,
     createdAt: project.createdAt, updatedAt: project.updatedAt ? project.updatedAt.toISOString() : null,
     financialYear: project.financialYear, warranty: project.warranty ?? null, weekOff: project.weekOff,
@@ -109,6 +110,7 @@ export class ProjectsService {
     @InjectRepository(Task) private readonly taskRepo: Repository<Task>,
     private readonly dataSource: DataSource,
     private readonly templates: ProjectTemplatesService,
+    private readonly gitea: GiteaService,
   ) { }
 
   /**
@@ -320,6 +322,7 @@ export class ProjectsService {
       const project = manager.create(Project, {
         id,
         name: dto.name,
+        code: dto.code,
         type: dto.type,
         customer: dto.customer,
         location: dto.location || null,
@@ -339,7 +342,11 @@ export class ProjectsService {
       await manager.save(plainTasks.map(t => manager.create(Task, { ...t, projectId: id, dependencies: t.dependencies, history: t.history })));
     });
 
-    return this.findOneDetail(id);
+    // Project is committed first, then its Gitea repos are provisioned
+    // best-effort: if Gitea is down the project still exists and the result
+    // tells the UI the repos weren't created (never throws). See GiteaService.
+    const gitRepos = await this.gitea.createProjectRepos(dto.code, dto.name, disciplines);
+    return { ...(await this.findOneDetail(id)), gitRepos };
   }
 
   async update(id: string, dto: UpdateProjectDto) {

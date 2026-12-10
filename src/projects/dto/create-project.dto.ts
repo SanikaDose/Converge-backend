@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   ValidateNested,
 } from "class-validator";
 
@@ -23,6 +24,13 @@ export class CreateProjectDto {
   @IsString()
   @IsNotEmpty()
   name: string;
+
+  /** Project code for repo naming (e.g. "VI53"). Letters, digits and hyphens
+   *  only, since it becomes part of a Gitea repository name. */
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^[A-Za-z0-9-]+$/, { message: "code may contain only letters, digits and hyphens" })
+  code: string;
 
   @IsIn(PROJECT_TYPES)
   type: ProjectType;
