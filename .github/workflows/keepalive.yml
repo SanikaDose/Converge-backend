@@ -1,0 +1,36 @@
+name: Keep Render awake
+
+# Render's free tier spins the service down after ~15 min with no incoming
+# requests; waking it then costs 30-60s on the next request (the "first login
+# of the day is slow" problem). This workflow pings the public health endpoint
+# on a schedule so the service always sees recent traffic and never sleeps.
+#
+# Notes / caveats:
+#  - GitHub's cron is best-effort and can fire several minutes late, so we ping
+#    every 5 minutes to stay comfortably under the ~15-min sleep window.
+#  - GitHub auto-disables scheduled workflows after 60 days with no repo
+#    activity. If pings stop, re-enable this workflow from the Actions tab
+#    (or push any commit) — active development normally keeps it enabled.
+#  - Health is unauthenticated and touches no DB, so exposing it to pings is
+#    safe. For a sturdier setup, also point an UptimeRobot monitor at the URL.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}      # lets you run it manually from the Actions tab
+
+# Never let a slow run overlap with the next scheduled one.
+concurrency:
+  group: keep-render-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping health endpoint
+        run: |
+          curl -fsS --max-time 90 --retry 5 --retry-all-errors --retry-delay 20 \
+            https://converge-rell.onrender.com/api/v1/health
+          echo " — pinged OK"
