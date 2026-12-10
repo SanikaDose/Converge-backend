@@ -87,8 +87,10 @@ export class SeedService implements OnModuleInit {
     const projectCount = await this.projectRepo.count();
     if (projectCount > 0) {
       this.logger.log("Projects table already has data — skipping seed.");
-      // Demo projects seed once, but the org directory and credentials are
-      // reconciled every boot so directory edits and pre-auth rows are picked up.
+      // Demo projects seed once. On later boots we only backfill: add any new
+      // directory members and fill blank credentials — existing employees'
+      // role/team/appRole are left exactly as the DB has them, so in-app edits
+      // are never reverted on restart.
       await this.ensureOrgDirectory();
       await this.ensureCredentials();
       return;
@@ -97,11 +99,13 @@ export class SeedService implements OnModuleInit {
   }
 
   /**
-   * Reconciles teams/employees against SEED_TEAMS (the directory's source of
-   * truth) on every boot: inserts new teams/people and brings each existing
-   * row's role, app role, and team back in line. Does NOT touch `name` (users
-   * edit it), sign-in columns (see ensureCredentials), or delete anyone missing
-   * from SEED_TEAMS (they may still be referenced by tasks/projects/tickets).
+   * Backfills the directory from SEED_TEAMS on boot: inserts teams and people
+   * that don't exist yet. It deliberately does NOT reconcile an EXISTING
+   * employee's role / app role / team — those are managed in-app and stored in
+   * the DB, and re-applying SEED_TEAMS on every restart used to revert admin
+   * edits (the "employee details reset daily" bug). It also never touches
+   * `name`, the sign-in columns (see ensureCredentials), or deletes anyone
+   * missing from SEED_TEAMS (tasks/projects/tickets may still reference them).
    */
   async ensureOrgDirectory(): Promise<void> {
     // Read the directory once and diff in memory; only a few rows ever differ.
@@ -123,23 +127,19 @@ export class SeedService implements OnModuleInit {
       }
 
       for (const member of team.members) {
-        const appRole = appRoleFor(member.role);
         const employee = employeeById.get(member.id);
+        // Insert genuinely new directory members only. We deliberately do NOT
+        // reconcile an existing employee's role / app role / team on boot:
+        // those are edited in-app (Employee management, profile) and stored in
+        // the DB, and re-applying SEED_TEAMS on every restart used to silently
+        // revert those edits — the "employee details reset daily" bug. The DB
+        // is the source of truth for existing rows now, not SEED_TEAMS.
         if (!employee) {
           employeesToSave.push(this.employeeRepo.create({
-            id: member.id, name: member.name, role: member.role, teamId: team.id, appRole,
+            id: member.id, name: member.name, role: member.role, teamId: team.id, appRole: appRoleFor(member.role),
           }));
           added++;
-          continue;
         }
-        // `name` is not reconciled (users edit it on their profile). Role, app
-        // role, and team are org-controlled and kept in line.
-        if (employee.role === member.role && employee.teamId === team.id
-          && employee.appRole === appRole) continue;
-        employee.role = member.role;
-        employee.teamId = team.id;
-        employee.appRole = appRole;
-        employeesToSave.push(employee);
       }
     }
 
@@ -147,8 +147,7 @@ export class SeedService implements OnModuleInit {
     if (teamsToSave.length) await this.teamRepo.save(teamsToSave);
     if (employeesToSave.length) await this.employeeRepo.save(employeesToSave);
 
-    const updated = employeesToSave.length - added;
-    if (added || updated) this.logger.log(`Org directory synced — ${added} added, ${updated} updated.`);
+    if (added) this.logger.log(`Org directory backfilled — ${added} new ${added === 1 ? "member" : "members"} added (existing rows left untouched).`);
   }
 
   /**
