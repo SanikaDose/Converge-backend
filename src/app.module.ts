@@ -14,8 +14,7 @@ import { ProjectTemplate } from "./entities/project-template.entity";
 import { MiscTask } from "./entities/misc-task.entity";
 import { Notification } from "./entities/notification.entity";
 import { ScrumEntry } from "./entities/scrum-entry.entity";
-import { AuthModule } from "./auth/auth.module";\
-
+import { AuthModule } from "./auth/auth.module";
 import { ProjectTemplatesModule } from "./project-templates/project-templates.module";
 import { EmployeesModule } from "./employees/employees.module";
 import { ProjectsModule } from "./projects/projects.module";
