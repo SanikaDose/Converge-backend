@@ -68,6 +68,20 @@ export class GiteaService {
     return repos;
   }
 
+  /** Full browser URL of a repo in the org, e.g. https://…/gitea/elansol/P-… */
+  repoUrl(name: string): string {
+    return `${this.baseUrl}/${this.org}/${name}`;
+  }
+
+  /** The {name, url} pairs for a project's repos — used to render links on the
+   *  project page. Deterministic from code + name + disciplines (no network),
+   *  so it works for projects created before repo-provisioning stored anything.
+   *  Empty when Gitea's base URL/org aren't configured or there's no code. */
+  repoLinks(code: string | null | undefined, name: string, disciplines: string[]): { name: string; url: string }[] {
+    if (!code || !this.baseUrl || !this.org) return [];
+    return this.buildRepoNames(code, name, disciplines).map(n => ({ name: n, url: this.repoUrl(n) }));
+  }
+
   async createProjectRepos(code: string | null | undefined, name: string, disciplines: string[]): Promise<GiteaProvisionResult> {
     const names = code ? this.buildRepoNames(code, name, disciplines) : [];
 

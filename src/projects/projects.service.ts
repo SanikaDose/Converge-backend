@@ -288,7 +288,16 @@ export class ProjectsService {
       this.phaseRepo.find({ where: { projectId: id }, order: { order: "ASC" } }),
       this.taskRepo.find({ where: { projectId: id }, order: { order: "ASC" } }),
     ]);
-    return { id: project.id, meta: toMeta(project), phases: phases.map(toPlainPhase), tasks: tasks.map(toPlainTask) };
+    // Gitea repos are only ever created for Software (Frontend/Backend) and
+    // Vision (Algorithm). A project has the matching discipline iff its snapshot
+    // still carries that discipline's phase, so infer from phase names rather
+    // than storing disciplines separately — this also covers projects created
+    // before this feature existed.
+    const disciplines: string[] = [];
+    if (phases.some(p => /software/i.test(p.name))) disciplines.push("Software");
+    if (phases.some(p => /vision/i.test(p.name))) disciplines.push("Vision");
+    const repos = this.gitea.repoLinks(project.code, project.name, disciplines);
+    return { id: project.id, meta: { ...toMeta(project), repos }, phases: phases.map(toPlainPhase), tasks: tasks.map(toPlainTask) };
   }
 
   async create(dto: CreateProjectDto) {
