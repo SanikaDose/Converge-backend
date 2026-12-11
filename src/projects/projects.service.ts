@@ -288,28 +288,18 @@ export class ProjectsService {
       this.phaseRepo.find({ where: { projectId: id }, order: { order: "ASC" } }),
       this.taskRepo.find({ where: { projectId: id }, order: { order: "ASC" } }),
     ]);
-    // Gitea repos are only ever created for Software (Frontend/Backend) and
-    // Vision (Algorithm). A project has the matching discipline iff its snapshot
-    // still carries that discipline's phase, so infer from phase names rather
-    // than storing disciplines separately — this also covers projects created
-    // before this feature existed.
-    const disciplines: string[] = [];
-    if (phases.some(p => /software/i.test(p.name))) disciplines.push("Software");
-    if (phases.some(p => /vision/i.test(p.name))) disciplines.push("Vision");
-    const repos = this.gitea.repoLinks(project.code, project.name, disciplines);
-    return { id: project.id, meta: { ...toMeta(project), repos }, phases: phases.map(toPlainPhase), tasks: tasks.map(toPlainTask) };
+    return { id: project.id, meta: toMeta(project), phases: phases.map(toPlainPhase), tasks: tasks.map(toPlainTask) };
   }
 
-  /** Live check of whether each of a project's repos exists in Gitea — backs the
-   *  "created / not created" status in the project header's Repos menu. */
+  /** The project's actual Gitea repos, found by searching the org for its code.
+   *  Backs the project header's Repos menu — everything returned exists (it was
+   *  found), so there's no "not created" case per-item: an empty list means no
+   *  repos matched the code in Gitea. */
   async getRepoStatus(id: string) {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) throw new NotFoundException(projectMessages.notFound);
-    const phases = await this.phaseRepo.find({ where: { projectId: id } });
-    const disciplines: string[] = [];
-    if (phases.some(p => /software/i.test(p.name))) disciplines.push("Software");
-    if (phases.some(p => /vision/i.test(p.name))) disciplines.push("Vision");
-    return this.gitea.repoStatus(project.code, project.name, disciplines);
+    const repos = await this.gitea.searchReposByCode(project.code);
+    return repos.map(r => ({ ...r, exists: true as const }));
   }
 
   async create(dto: CreateProjectDto) {

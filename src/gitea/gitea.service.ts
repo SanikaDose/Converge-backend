@@ -73,41 +73,34 @@ export class GiteaService {
     return `${this.baseUrl}/${this.org}/${name}`;
   }
 
-  /** The {name, url} pairs for a project's repos — used to render links on the
-   *  project page. Deterministic from code + name + disciplines (no network),
-   *  so it works for projects created before repo-provisioning stored anything.
-   *  Empty when Gitea's base URL/org aren't configured or there's no code. */
-  repoLinks(code: string | null | undefined, name: string, disciplines: string[]): { name: string; url: string }[] {
-    if (!code || !this.baseUrl || !this.org) return [];
-    return this.buildRepoNames(code, name, disciplines).map(n => ({ name: n, url: this.repoUrl(n) }));
-  }
-
-  /** Whether a repo exists in the org: GET /repos/{org}/{name} → 200 yes, 404
-   *  no. Returns null when Gitea isn't configured or can't be reached. */
-  async repoExists(name: string): Promise<boolean | null> {
-    if (!this.configured) return null;
+  /** Find the actual repos in the org whose name contains the project code
+   *  (e.g. "VI56" → P-VI56-SW-Dana-…). Searching by code rather than recomputing
+   *  the name is what makes this work for hand-named existing repos whose
+   *  wording doesn't match the Converge project name. Empty when not configured,
+   *  there's no code, or Gitea can't be reached. */
+  async searchReposByCode(code: string | null | undefined): Promise<{ name: string; url: string }[]> {
+    if (!code || !this.configured) return [];
+    const codeLc = code.trim().toLowerCase();
+    const prefix = `${this.org}/`.toLowerCase();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const res = await fetch(`${this.baseUrl}/api/v1/repos/${this.org}/${name}`, {
+      const res = await fetch(`${this.baseUrl}/api/v1/repos/search?q=${encodeURIComponent(code.trim())}&limit=50`, {
         headers: { Authorization: `token ${this.token}` },
         signal: controller.signal,
       });
-      if (res.status === 200) return true;
-      if (res.status === 404) return false;
-      return null;
+      if (!res.ok) return [];
+      const body = (await res.json().catch(() => null)) as { data?: { name: string; full_name: string; html_url: string }[] } | null;
+      return (body?.data ?? [])
+        // Keep only repos in our org whose name really contains the code (the
+        // search can also match on description/other fields).
+        .filter(r => r.full_name?.toLowerCase().startsWith(prefix) && r.name?.toLowerCase().includes(codeLc))
+        .map(r => ({ name: r.name, url: r.html_url || this.repoUrl(r.name) }));
     } catch {
-      return null;
+      return [];
     } finally {
       clearTimeout(timer);
     }
-  }
-
-  /** Each of a project's expected repos with a live exists flag (true/false, or
-   *  null = couldn't determine). Used to show created/not-created on the UI. */
-  async repoStatus(code: string | null | undefined, name: string, disciplines: string[]): Promise<{ name: string; url: string; exists: boolean | null }[]> {
-    const links = this.repoLinks(code, name, disciplines);
-    return Promise.all(links.map(async (l) => ({ ...l, exists: await this.repoExists(l.name) })));
   }
 
   async createProjectRepos(code: string | null | undefined, name: string, disciplines: string[]): Promise<GiteaProvisionResult> {
