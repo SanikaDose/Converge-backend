@@ -29,6 +29,9 @@ export const apiControllerPath = {
     dashboard: 'dashboard',
     create: '',
     getById: ':id',
+    // Live Gitea existence check for a project's repos (declared as a distinct
+    // sub-path so it doesn't clash with ':id').
+    repoStatus: ':id/repos',
     updateById: ':id',
     deleteById: ':id',
   },

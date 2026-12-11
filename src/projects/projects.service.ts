@@ -300,6 +300,18 @@ export class ProjectsService {
     return { id: project.id, meta: { ...toMeta(project), repos }, phases: phases.map(toPlainPhase), tasks: tasks.map(toPlainTask) };
   }
 
+  /** Live check of whether each of a project's repos exists in Gitea — backs the
+   *  "created / not created" status in the project header's Repos menu. */
+  async getRepoStatus(id: string) {
+    const project = await this.projectRepo.findOneBy({ id });
+    if (!project) throw new NotFoundException(projectMessages.notFound);
+    const phases = await this.phaseRepo.find({ where: { projectId: id } });
+    const disciplines: string[] = [];
+    if (phases.some(p => /software/i.test(p.name))) disciplines.push("Software");
+    if (phases.some(p => /vision/i.test(p.name))) disciplines.push("Vision");
+    return this.gitea.repoStatus(project.code, project.name, disciplines);
+  }
+
   async create(dto: CreateProjectDto) {
     assertValidDates(dto.startDate, dto.endDate);
     assertCharterForType(dto.type, dto.charter);
@@ -367,6 +379,9 @@ export class ProjectsService {
 
       if (dto.meta) {
         if (dto.meta.name !== undefined) project.name = dto.meta.name;
+        // Editing the code only relabels/links repos — it never provisions them
+        // (repo creation lives in create()). Normalize "" to null.
+        if (dto.meta.code !== undefined) project.code = dto.meta.code?.trim() || null;
         if (dto.meta.type !== undefined) project.type = dto.meta.type;
         if (dto.meta.customer !== undefined) project.customer = dto.meta.customer;
         if (dto.meta.location !== undefined) project.location = dto.meta.location;

@@ -50,6 +50,12 @@ export class ProjectsController {
     return this.projectsService.findOneDetail(id);
   }
 
+  // Live Gitea existence check for this project's repos (any signed-in user).
+  @Get(apiControllerPath.projects.repoStatus)
+  repoStatus(@Param("id", ParseUUIDPipe) id: string) {
+    return this.projectsService.getRepoStatus(id);
+  }
+
   @Patch(apiControllerPath.projects.updateById)
   update(@CurrentUser() user: JwtPayload, @Param("id", ParseUUIDPipe) id: string, @Body() dto: UpdateProjectDto): Promise<ProjectDetailInterface> {
     this.assertAdmin(user);

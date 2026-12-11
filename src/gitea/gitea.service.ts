@@ -82,6 +82,34 @@ export class GiteaService {
     return this.buildRepoNames(code, name, disciplines).map(n => ({ name: n, url: this.repoUrl(n) }));
   }
 
+  /** Whether a repo exists in the org: GET /repos/{org}/{name} → 200 yes, 404
+   *  no. Returns null when Gitea isn't configured or can't be reached. */
+  async repoExists(name: string): Promise<boolean | null> {
+    if (!this.configured) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/repos/${this.org}/${name}`, {
+        headers: { Authorization: `token ${this.token}` },
+        signal: controller.signal,
+      });
+      if (res.status === 200) return true;
+      if (res.status === 404) return false;
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Each of a project's expected repos with a live exists flag (true/false, or
+   *  null = couldn't determine). Used to show created/not-created on the UI. */
+  async repoStatus(code: string | null | undefined, name: string, disciplines: string[]): Promise<{ name: string; url: string; exists: boolean | null }[]> {
+    const links = this.repoLinks(code, name, disciplines);
+    return Promise.all(links.map(async (l) => ({ ...l, exists: await this.repoExists(l.name) })));
+  }
+
   async createProjectRepos(code: string | null | undefined, name: string, disciplines: string[]): Promise<GiteaProvisionResult> {
     const names = code ? this.buildRepoNames(code, name, disciplines) : [];
 

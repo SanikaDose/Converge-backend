@@ -3,6 +3,9 @@ import type { ProjectType, WeekDay, Warranty, RelatedRepository, ProjectCharter 
 
 export interface ProjectMetaPatch {
   name?: string;
+  /** Project code for Gitea repo naming (e.g. "VI53"). Settable on existing
+   *  projects so their repos can be linked; editing it never creates repos. */
+  code?: string | null;
   type?: ProjectType;
   customer?: string;
   location?: string | null;
